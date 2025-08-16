@@ -61,8 +61,12 @@ class GitHubProxyExtension {
     // 检查是否在代码页面
     if (!this.isCodePage()) return;
 
+    // 查找clone URL输入框容器
+    const cloneUrlContainer = document.querySelector('.LocalTab-module__CloneContainer--fne3C');
+    if (!cloneUrlContainer) return;
+
     // 查找clone URL输入框
-    const cloneUrlInput = document.querySelector('input[data-turbo-frame="repo-content-turbo-frame"]');
+    const cloneUrlInput = cloneUrlContainer.querySelector('input[id="clone-with-https"]');
     if (!cloneUrlInput) return;
 
     // 获取原始URL
@@ -72,52 +76,147 @@ class GitHubProxyExtension {
     // 生成代理URL
     const proxyUrl = this.generateProxyUrl(originalUrl);
 
-    // 创建代理URL显示元素
-    const existingProxyElement = document.querySelector('#proxy-clone-url');
-    if (existingProxyElement) return;
+    // 查找tab导航容器
+    const tabNav = document.querySelector('.LocalTab-module__UnderlineNav--epbgw ul.prc-components-UnderlineItemList-b23Hf');
+    if (!tabNav) return;
 
-    const proxyElement = document.createElement('div');
-    proxyElement.id = 'proxy-clone-url';
-    proxyElement.style.cssText = `
-      margin-top: 10px;
-      padding: 10px;
+    // 检查是否已经添加了proxy tab
+    const existingProxyTab = document.querySelector('#proxy-tab');
+    if (existingProxyTab) return;
+
+    // 保存URL引用
+    this.urls = {
+      https: originalUrl,
+      ssh: this.convertToSSH(originalUrl),
+      cli: this.convertToCLI(originalUrl),
+      proxy: proxyUrl
+    };
+
+    // 查找或创建copy按钮容器
+    let copyButtonContainer = cloneUrlContainer.querySelector('.proxy-copy-container');
+    if (!copyButtonContainer) {
+      copyButtonContainer = document.createElement('div');
+      copyButtonContainer.className = 'proxy-copy-container';
+      copyButtonContainer.style.cssText = 'display: flex; margin-left: 5px;';
+      cloneUrlContainer.appendChild(copyButtonContainer);
+    }
+
+    // 创建proxy copy按钮
+    const proxyCopyButton = document.createElement('button');
+    proxyCopyButton.id = 'proxy-copy-button';
+    proxyCopyButton.textContent = 'Copy';
+    proxyCopyButton.style.cssText = `
+      padding: 5px 10px;
       background-color: #f6f8fa;
       border: 1px solid #d0d7de;
       border-radius: 6px;
-    `;
-    
-    proxyElement.innerHTML = `
-      <div style="font-weight: 600; margin-bottom: 5px; display: flex; align-items: center;">
-        <svg style="margin-right: 5px;" width="16" height="16" viewBox="0 0 16 16" fill="currentColor">
-          <path d="M7.25 11.5v1L5 10.25 7.25 8v1h2.5v2.5h-2.5z"></path>
-          <path d="M4.5 4v1L2.25 7.25 4.5 9v-1h2.5V5.5h-2.5V4z"></path>
-          <path d="M8.5 2.5v1h2.25L8.5 5.75v-1H6V2.5h2.5z"></path>
-        </svg>
-        Proxy Clone URL
-      </div>
-      <div style="display: flex;">
-        <input id="proxy-url-input" type="text" value="${proxyUrl}" readonly style="flex: 1; margin-right: 5px; padding: 5px; border: 1px solid #d0d7de; border-radius: 6px;" />
-        <button id="copy-proxy-url" style="padding: 5px 10px; background-color: #f6f8fa; border: 1px solid #d0d7de; border-radius: 6px; cursor: pointer;">
-          Copy
-        </button>
-      </div>
+      cursor: pointer;
+      display: none;
     `;
 
-    // 插入到clone输入框下方
-    cloneUrlInput.parentElement.parentElement.appendChild(proxyElement);
+    // 添加到copy按钮容器中
+    copyButtonContainer.appendChild(proxyCopyButton);
 
     // 添加复制功能
-    const copyButton = proxyElement.querySelector('#copy-proxy-url');
-    const proxyUrlInput = proxyElement.querySelector('#proxy-url-input');
-    
-    copyButton.addEventListener('click', () => {
-      proxyUrlInput.select();
+    proxyCopyButton.addEventListener('click', () => {
+      const currentUrl = cloneUrlInput.value;
+      cloneUrlInput.select();
       document.execCommand('copy');
-      copyButton.textContent = 'Copied!';
+      proxyCopyButton.textContent = 'Copied!';
       setTimeout(() => {
-        copyButton.textContent = 'Copy';
+        proxyCopyButton.textContent = 'Copy';
       }, 2000);
     });
+
+    // 保存copy按钮引用
+    this.proxyCopyButton = proxyCopyButton;
+
+    // 创建proxy tab
+    const proxyTab = document.createElement('li');
+    proxyTab.id = 'proxy-tab';
+    proxyTab.className = 'Box-sc-g0xbh4-0 hUCRAk';
+    proxyTab.innerHTML = `
+      <a class="prc-components-UnderlineItem-lJsg-" href="#" aria-label="Clone with Proxy">
+        <span data-component="text" data-content="Proxy">Proxy</span>
+      </a>
+    `;
+
+    // 添加到tab导航中
+    tabNav.appendChild(proxyTab);
+
+    // 为proxy tab添加点击事件
+    proxyTab.addEventListener('click', (e) => {
+      e.preventDefault();
+      this.switchToTab('proxy', tabNav, proxyTab, cloneUrlInput, proxyCopyButton);
+    });
+
+    // 为原有的tabs添加点击事件
+    const originalTabs = tabNav.querySelectorAll('li:not(#proxy-tab)');
+    originalTabs.forEach((tab, index) => {
+      tab.addEventListener('click', (e) => {
+        e.preventDefault();
+        const tabType = ['https', 'ssh', 'cli'][index];
+        if (tabType) {
+          this.switchToTab(tabType, tabNav, tab, cloneUrlInput, proxyCopyButton);
+        }
+      });
+    });
+
+    // 初始化显示HTTPS URL
+    this.switchToTab('https', tabNav, originalTabs[0], cloneUrlInput, proxyCopyButton);
+  }
+
+  // 转换为SSH URL
+  convertToSSH(originalUrl) {
+    // 从https://github.com/user/repo.git转换为git@github.com:user/repo.git
+    const match = originalUrl.match(/https:\/\/github\.com\/(.+)/);
+    if (match) {
+      return `git@github.com:${match[1]}`;
+    }
+    return originalUrl;
+  }
+
+  // 转换为CLI URL
+  convertToCLI(originalUrl) {
+    // 从https://github.com/user/repo.git转换为gh repo clone user/repo
+    const match = originalUrl.match(/https:\/\/github\.com\/(.+)/);
+    if (match) {
+      return `gh repo clone ${match[1].replace('.git', '')}`;
+    }
+    return originalUrl;
+  }
+
+  // 切换tab
+  switchToTab(tabType, tabNav, currentTab, inputElement, copyButton) {
+    // 更新所有tab的选中状态
+    const allTabs = tabNav.querySelectorAll('li');
+    allTabs.forEach(tab => {
+      const tabLink = tab.querySelector('a');
+      if (tabLink) {
+        tabLink.removeAttribute('aria-current');
+      }
+    });
+    
+    // 设置当前tab为选中状态
+    const currentTabLink = currentTab.querySelector('a');
+    if (currentTabLink) {
+      currentTabLink.setAttribute('aria-current', 'page');
+    }
+    
+    // 更新输入框的值
+    if (this.urls && this.urls[tabType]) {
+      inputElement.value = this.urls[tabType];
+    }
+    
+    // 根据tab类型控制copy按钮的显示
+    if (copyButton) {
+      if (tabType === 'proxy') {
+        copyButton.style.display = 'block';
+        copyButton.textContent = 'Copy';
+      } else {
+        copyButton.style.display = 'none';
+      }
+    }
   }
 
   // 在release页面添加代理下载按钮
@@ -171,7 +270,7 @@ class GitHubProxyExtension {
 
   // 检查是否在代码页面
   isCodePage() {
-    return document.querySelector('input[data-turbo-frame="repo-content-turbo-frame"]') !== null;
+    return document.querySelector('input[id="clone-with-https"]') !== null;
   }
 
   // 检查是否在release页面
