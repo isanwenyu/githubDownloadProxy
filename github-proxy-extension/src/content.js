@@ -118,14 +118,29 @@ class GitHubProxyExtension {
     copyButtonContainer.appendChild(proxyCopyButton);
 
     // 添加复制功能
-    proxyCopyButton.addEventListener('click', () => {
-      const currentUrl = cloneUrlInput.value;
-      cloneUrlInput.select();
-      document.execCommand('copy');
-      proxyCopyButton.textContent = 'Copied!';
-      setTimeout(() => {
-        proxyCopyButton.textContent = 'Copy';
-      }, 2000);
+    proxyCopyButton.addEventListener('click', async () => {
+      // 确保显示的是proxy URL
+      if (this.urls && this.urls.proxy) {
+        cloneUrlInput.value = this.urls.proxy;
+        // 触发input事件
+        cloneUrlInput.dispatchEvent(new Event('input', { bubbles: true }));
+        cloneUrlInput.select();
+        
+        try {
+          await navigator.clipboard.writeText(this.urls.proxy);
+          proxyCopyButton.textContent = 'Copied!';
+          setTimeout(() => {
+            proxyCopyButton.textContent = 'Copy';
+          }, 2000);
+        } catch (err) {
+          // 降级到旧的execCommand方法
+          document.execCommand('copy');
+          proxyCopyButton.textContent = 'Copied!';
+          setTimeout(() => {
+            proxyCopyButton.textContent = 'Copy';
+          }, 2000);
+        }
+      }
     });
 
     // 保存copy按钮引用
@@ -152,13 +167,18 @@ class GitHubProxyExtension {
 
     // 为原有的tabs添加点击事件
     const originalTabs = tabNav.querySelectorAll('li:not(#proxy-tab)');
-    originalTabs.forEach((tab, index) => {
+    originalTabs.forEach((tab) => {
       tab.addEventListener('click', (e) => {
         e.preventDefault();
-        const tabType = ['https', 'ssh', 'cli'][index];
-        if (tabType) {
-          this.switchToTab(tabType, tabNav, tab, cloneUrlInput, proxyCopyButton);
+        // 通过tab文本内容识别tab类型
+        const tabText = tab.textContent.trim().toLowerCase();
+        let tabType = 'https'; // 默认为https
+        if (tabText.includes('ssh')) {
+          tabType = 'ssh';
+        } else if (tabText.includes('cli')) {
+          tabType = 'cli';
         }
+        this.switchToTab(tabType, tabNav, tab, cloneUrlInput, proxyCopyButton);
       });
     });
 
@@ -217,6 +237,9 @@ class GitHubProxyExtension {
         copyButton.style.display = 'none';
       }
     }
+    
+    // 触发input事件以便GitHub的代码可以响应URL变化
+    inputElement.dispatchEvent(new Event('input', { bubbles: true }));
   }
 
   // 在release页面添加代理下载按钮
