@@ -1,0 +1,27 @@
+# IDE
+.vscode/
+.idea/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Build outputs
+dist/
+build/
+
+# Logs
+*.log
+
+# Environment files
+.env*
+
+# Claude Code files
+.claude/
+
+# Node modules
+node_modules/
+
+# Temporary files
+*.tmp
+*.temp
