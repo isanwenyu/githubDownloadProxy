@@ -196,19 +196,6 @@ class GitHubProxyExtension {
     // 为proxy tab添加点击事件
     proxyTab.addEventListener('click', (e) => {
       e.preventDefault();
-      // 确保URLs已经初始化
-      if (!this.urls || !this.urls.proxy) {
-        // 重新生成URLs
-        const originalUrl = cloneUrlInput.value;
-        if (originalUrl) {
-          this.urls = {
-            https: originalUrl,
-            ssh: this.convertToSSH(originalUrl),
-            cli: this.convertToCLI(originalUrl),
-            proxy: this.generateProxyUrl(originalUrl)
-          };
-        }
-      }
       this.switchToTab('proxy', tabNav, proxyTab, cloneUrlInput, proxyCopyButton);
     });
 
@@ -224,20 +211,6 @@ class GitHubProxyExtension {
           tabType = 'ssh';
         } else if (tabText.includes('cli')) {
           tabType = 'cli';
-        }
-        
-        // 确保URLs已经初始化
-        if (!this.urls) {
-          // 重新生成URLs
-          const originalUrl = cloneUrlInput.value;
-          if (originalUrl) {
-            this.urls = {
-              https: originalUrl,
-              ssh: this.convertToSSH(originalUrl),
-              cli: this.convertToCLI(originalUrl),
-              proxy: this.generateProxyUrl(originalUrl)
-            };
-          }
         }
         this.switchToTab(tabType, tabNav, tab, cloneUrlInput, proxyCopyButton);
       });
@@ -284,6 +257,31 @@ class GitHubProxyExtension {
       currentTabLink.setAttribute('aria-current', 'page');
     }
     
+    // 确保URLs已经初始化或更新
+    if (!this.urls) {
+      // 重新生成URLs
+      const originalUrl = inputElement.value;
+      if (originalUrl) {
+        this.urls = {
+          https: originalUrl,
+          ssh: this.convertToSSH(originalUrl),
+          cli: this.convertToCLI(originalUrl),
+          proxy: this.generateProxyUrl(originalUrl)
+        };
+      }
+    } else {
+      // 检查当前input值是否与保存的https URL不同，如果不同则更新所有URLs
+      const currentUrl = inputElement.value;
+      if (currentUrl && currentUrl !== this.urls.https) {
+        this.urls = {
+          https: currentUrl,
+          ssh: this.convertToSSH(currentUrl),
+          cli: this.convertToCLI(currentUrl),
+          proxy: this.generateProxyUrl(currentUrl)
+        };
+      }
+    }
+    
     // 更新输入框的值
     if (this.urls && this.urls[tabType]) {
       inputElement.value = this.urls[tabType];
@@ -295,7 +293,12 @@ class GitHubProxyExtension {
     if (copyButton) {
       if (tabType === 'proxy') {
         copyButton.style.display = 'inline-block';
-        copyButton.textContent = 'Copy';
+        copyButton.innerHTML = `
+      <svg aria-hidden="true" focusable="false" class="octicon octicon-copy" viewBox="0 0 16 16" width="16" height="16" fill="currentColor">
+        <path d="M0 6.75C0 5.784.784 5 1.75 5h1.5a.75.75 0 0 1 0 1.5h-1.5a.25.25 0 0 0-.25.25v7.5c0 .138.112.25.25.25h7.5a.25.25 0 0 0 .25-.25v-1.5a.75.75 0 0 1 1.5 0v1.5A1.75 1.75 0 0 1 9.25 16h-7.5A1.75 1.75 0 0 1 0 14.25Z"></path>
+        <path d="M5 1.75C5 .784 5.784 0 6.75 0h7.5C15.216 0 16 .784 16 1.75v7.5A1.75 1.75 0 0 1 14.25 11h-7.5A1.75 1.75 0 0 1 5 9.25Zm1.75-.25a.25.25 0 0 0-.25.25v7.5c0 .138.112.25.25.25h7.5a.25.25 0 0 0 .25-.25v-7.5a.25.25 0 0 0-.25-.25Z"></path>
+      </svg>
+    `;
       } else {
         copyButton.style.display = 'none';
       }
