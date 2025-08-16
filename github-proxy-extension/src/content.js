@@ -104,40 +104,74 @@ class GitHubProxyExtension {
     // 创建proxy copy按钮
     const proxyCopyButton = document.createElement('button');
     proxyCopyButton.id = 'proxy-copy-button';
-    proxyCopyButton.textContent = 'Copy';
-    proxyCopyButton.style.cssText = `
-      padding: 5px 10px;
-      background-color: #f6f8fa;
-      border: 1px solid #d0d7de;
-      border-radius: 6px;
-      cursor: pointer;
-      display: none;
+    proxyCopyButton.type = 'button';
+    proxyCopyButton.innerHTML = `
+      <svg aria-hidden="true" focusable="false" class="octicon octicon-copy" viewBox="0 0 16 16" width="16" height="16" fill="currentColor">
+        <path d="M0 6.75C0 5.784.784 5 1.75 5h1.5a.75.75 0 0 1 0 1.5h-1.5a.25.25 0 0 0-.25.25v7.5c0 .138.112.25.25.25h7.5a.25.25 0 0 0 .25-.25v-1.5a.75.75 0 0 1 1.5 0v1.5A1.75 1.75 0 0 1 9.25 16h-7.5A1.75 1.75 0 0 1 0 14.25Z"></path>
+        <path d="M5 1.75C5 .784 5.784 0 6.75 0h7.5C15.216 0 16 .784 16 1.75v7.5A1.75 1.75 0 0 1 14.25 11h-7.5A1.75 1.75 0 0 1 5 9.25Zm1.75-.25a.25.25 0 0 0-.25.25v7.5c0 .138.112.25.25.25h7.5a.25.25 0 0 0 .25-.25v-7.5a.25.25 0 0 0-.25-.25Z"></path>
+      </svg>
     `;
+    proxyCopyButton.className = 'prc-Button-ButtonBase-c50BI ml-1 mr-0 LocalTab-module__CopyToClipboardButton--G8eJx prc-Button-IconButton-szpyj';
+    proxyCopyButton.setAttribute('data-component', 'IconButton');
+    proxyCopyButton.setAttribute('data-loading', 'false');
+    proxyCopyButton.setAttribute('data-no-visuals', 'true');
+    proxyCopyButton.setAttribute('data-size', 'medium');
+    proxyCopyButton.setAttribute('data-variant', 'invisible');
+    proxyCopyButton.setAttribute('aria-describedby', ':r4v:-loading-announcement');
+    proxyCopyButton.setAttribute('aria-labelledby', ':r4t:');
+    proxyCopyButton.style.cssText = `
+      display: none;
+      padding: 5px;
+      border: none;
+      background: transparent;
+      cursor: pointer;
+      color: #57606a;
+    `;
+    
+    // 添加hover效果
+    proxyCopyButton.addEventListener('mouseenter', () => {
+      proxyCopyButton.style.color = '#0969da';
+    });
+    
+    proxyCopyButton.addEventListener('mouseleave', () => {
+      proxyCopyButton.style.color = '#57606a';
+    });
 
     // 添加到copy按钮容器中
     copyButtonContainer.appendChild(proxyCopyButton);
 
     // 添加复制功能
-    proxyCopyButton.addEventListener('click', async () => {
+    proxyCopyButton.addEventListener('click', async (e) => {
+      e.preventDefault();
       // 确保显示的是proxy URL
       if (this.urls && this.urls.proxy) {
-        cloneUrlInput.value = this.urls.proxy;
-        // 触发input事件
-        cloneUrlInput.dispatchEvent(new Event('input', { bubbles: true }));
-        cloneUrlInput.select();
-        
+        // 直接复制proxy URL，不需要更新input field
         try {
           await navigator.clipboard.writeText(this.urls.proxy);
-          proxyCopyButton.textContent = 'Copied!';
+          const originalHTML = proxyCopyButton.innerHTML;
+          proxyCopyButton.innerHTML = `
+            <svg aria-hidden="true" focusable="false" class="octicon octicon-check" viewBox="0 0 16 16" width="16" height="16" fill="currentColor">
+              <path d="M13.78 4.22a.75.75 0 0 1 0 1.06l-7.25 7.25a.75.75 0 0 1-1.06 0L2.22 9.28a.751.751 0 0 1 .018-1.042.751.751 0 0 1 1.042-.018L6 10.94l6.72-6.72a.75.75 0 0 1 1.06 0Z"></path>
+            </svg>
+          `;
           setTimeout(() => {
-            proxyCopyButton.textContent = 'Copy';
+            proxyCopyButton.innerHTML = originalHTML;
           }, 2000);
         } catch (err) {
           // 降级到旧的execCommand方法
+          cloneUrlInput.value = this.urls.proxy;
+          // 触发input事件
+          cloneUrlInput.dispatchEvent(new Event('input', { bubbles: true }));
+          cloneUrlInput.select();
           document.execCommand('copy');
-          proxyCopyButton.textContent = 'Copied!';
+          const originalHTML = proxyCopyButton.innerHTML;
+          proxyCopyButton.innerHTML = `
+            <svg aria-hidden="true" focusable="false" class="octicon octicon-check" viewBox="0 0 16 16" width="16" height="16" fill="currentColor">
+              <path d="M13.78 4.22a.75.75 0 0 1 0 1.06l-7.25 7.25a.75.75 0 0 1-1.06 0L2.22 9.28a.751.751 0 0 1 .018-1.042.751.751 0 0 1 1.042-.018L6 10.94l6.72-6.72a.75.75 0 0 1 1.06 0Z"></path>
+            </svg>
+          `;
           setTimeout(() => {
-            proxyCopyButton.textContent = 'Copy';
+            proxyCopyButton.innerHTML = originalHTML;
           }, 2000);
         }
       }
@@ -162,6 +196,19 @@ class GitHubProxyExtension {
     // 为proxy tab添加点击事件
     proxyTab.addEventListener('click', (e) => {
       e.preventDefault();
+      // 确保URLs已经初始化
+      if (!this.urls || !this.urls.proxy) {
+        // 重新生成URLs
+        const originalUrl = cloneUrlInput.value;
+        if (originalUrl) {
+          this.urls = {
+            https: originalUrl,
+            ssh: this.convertToSSH(originalUrl),
+            cli: this.convertToCLI(originalUrl),
+            proxy: this.generateProxyUrl(originalUrl)
+          };
+        }
+      }
       this.switchToTab('proxy', tabNav, proxyTab, cloneUrlInput, proxyCopyButton);
     });
 
@@ -177,6 +224,20 @@ class GitHubProxyExtension {
           tabType = 'ssh';
         } else if (tabText.includes('cli')) {
           tabType = 'cli';
+        }
+        
+        // 确保URLs已经初始化
+        if (!this.urls) {
+          // 重新生成URLs
+          const originalUrl = cloneUrlInput.value;
+          if (originalUrl) {
+            this.urls = {
+              https: originalUrl,
+              ssh: this.convertToSSH(originalUrl),
+              cli: this.convertToCLI(originalUrl),
+              proxy: this.generateProxyUrl(originalUrl)
+            };
+          }
         }
         this.switchToTab(tabType, tabNav, tab, cloneUrlInput, proxyCopyButton);
       });
@@ -226,20 +287,19 @@ class GitHubProxyExtension {
     // 更新输入框的值
     if (this.urls && this.urls[tabType]) {
       inputElement.value = this.urls[tabType];
+      // 触发input事件以便GitHub的代码可以响应URL变化
+      inputElement.dispatchEvent(new Event('input', { bubbles: true }));
     }
     
     // 根据tab类型控制copy按钮的显示
     if (copyButton) {
       if (tabType === 'proxy') {
-        copyButton.style.display = 'block';
+        copyButton.style.display = 'inline-block';
         copyButton.textContent = 'Copy';
       } else {
         copyButton.style.display = 'none';
       }
     }
-    
-    // 触发input事件以便GitHub的代码可以响应URL变化
-    inputElement.dispatchEvent(new Event('input', { bubbles: true }));
   }
 
   // 在release页面添加代理下载按钮
