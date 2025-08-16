@@ -1,0 +1,27 @@
+{
+  "manifest_version": 3,
+  "name": "GitHub Download Proxy",
+  "version": "1.0",
+  "description": "在GitHub页面添加代理下载功能",
+  "permissions": [
+    "activeTab",
+    "storage"
+  ],
+  "content_scripts": [
+    {
+      "matches": ["https://github.com/*"],
+      "js": ["src/content.js"],
+      "run_at": "document_idle"
+    }
+  ],
+  "options_page": "src/settings.html",
+  "action": {
+    "default_popup": "src/settings.html",
+    "default_title": "GitHub Download Proxy 设置"
+  },
+  "icons": {
+    "16": "icons/icon16.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  }
+}
